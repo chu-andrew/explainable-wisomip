@@ -1,0 +1,206 @@
+"""WisoMIP (SWING3) precipitation-efficiency pipeline.
+
+Run from the project root:
+  .venv/bin/snakemake --profile workflow/profiles/local
+
+Quick check of the analyses on one model (no figures):
+  .venv/bin/snakemake --profile workflow/profiles/local --config models=[CAM6] n_seeds=2 n_optuna_trials=5
+
+Steps:
+  1. inputs    model files on the research drive (RDF_REMOTE in .env) -> data/cropped/
+               observations -> data/regridded/ (on the model grid)
+  2. analysis  one result per model and analysis -> output/swing3/<MODEL>/<analysis>.pkl
+  3. figures   the poster panels and exploratory plots -> output/swing3/figures/
+               tables -> output/swing3/tables/
+
+Every path comes from src/swing3/paths.py, every analysis from src/swing3/analyses.py and every
+figure from src/swing3/figures/.
+"""
+
+import os
+import sys
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+from swing3 import paths
+from swing3.analyses import ANALYSES, HEAVY
+from swing3.config import MODELS as ALL_MODELS, REGION
+from swing3.figures import load_all
+from swing3.figures.registry import FIGURES_BY_FUNCTION
+from swing3.model_specs import MODEL_SPECS
+
+
+configfile: "config/swing3.yaml"
+
+
+MODELS = config["models"]
+# Figures compare all seven models, so a run with fewer models makes the results only
+ALL_SEVEN = set(MODELS) == set(ALL_MODELS)
+# Shell rules run Python with the interpreter that runs Snakemake
+PYTHON = sys.executable
+
+load_dotenv()
+REMOTE = Path(os.environ.get("RDF_REMOTE", "RDF_REMOTE-not-set-in-.env")) / "DATA/wisonet/SWING3"
+CROP_BOX = f"{REGION['lon_min']},{REGION['lon_max']},{REGION['lat_min']},{REGION['lat_max']}"
+
+
+def relative(path):
+    return str(Path(path).relative_to(paths.PROJECT_ROOT))
+
+
+MODEL_FILE = relative(paths.MODEL_FILE)
+OMEGA_FILE = relative(paths.OMEGA_FILE)
+CLOUD_FILE = relative(paths.CLOUD_FILE)
+RESULT_FILE = relative(paths.RESULT_FILE)
+ERA5_SST = relative(paths.ERA5_SST)
+RSS = relative(paths.RSS)
+RSS_CROPPED = relative(paths.RSS_CROPPED)
+REGRIDDED = [relative(f) for f in paths.REGRIDDED_FILES.values()]
+DOWNLOADED_OBSERVATIONS = [
+    relative(f)
+    for f in (paths.ERA5_PRECIPITATION, paths.ERA5_WATER_VAPOUR, paths.ERA5_TEMPERATURE, paths.GPCP, paths.IMERG)
+]
+TABLES = [
+    relative(paths.TABLES / f"{name}.csv")
+    for name in ("observation_scores", "observed_references", "isotope_minimal_sets")
+]
+
+
+def has_cloud(model):
+    return MODEL_SPECS[model].cloud is not None  # CAM5 has no cloud output
+
+
+RESULTS = expand(RESULT_FILE, model=MODELS, analysis=ANALYSES)
+# What the figures and tables read: every result, the model files and the observations
+FIGURE_INPUTS = (
+    RESULTS
+    + expand(MODEL_FILE, model=MODELS)
+    + expand(CLOUD_FILE, model=[m for m in MODELS if has_cloud(m)])
+    + [ERA5_SST, RSS_CROPPED]
+    + REGRIDDED
+)
+
+load_all()
+FIGURE_FILES = [relative(f) for figure in FIGURES_BY_FUNCTION.values() for f in figure.files]
+
+wildcard_constraints:
+    model="|".join(ALL_MODELS),
+    analysis="|".join(ANALYSES),
+
+
+rule all:
+    input:
+        RESULTS,
+        FIGURE_FILES if ALL_SEVEN else [],
+        TABLES if ALL_SEVEN else [],
+
+
+# 1. Inputs ---------------------------------------------------------------------------
+# A cropped file that already exists is used as it is, so the research drive is needed once.
+
+
+def remote(cropped, raw):
+    """Input function: the raw file (on the research drive, or downloaded), or nothing once the
+    cropped file exists."""
+
+    def input_function(wildcards):
+        path = Path(cropped.format(**wildcards))
+        if path.exists() and path.stat().st_size > 0:
+            return []
+        return raw(wildcards)
+
+    return input_function
+
+
+def remote_cloud_file(wildcards):
+    cloud = MODEL_SPECS[wildcards.model].cloud
+    matches = sorted((REMOTE / "cloud" / cloud.remote_folder).glob(cloud.remote_pattern))
+    if len(matches) != 1:
+        raise FileNotFoundError(
+            f"Expected one file matching {REMOTE}/cloud/{cloud.remote_folder}/{cloud.remote_pattern}, "
+            f"found {len(matches)}. Is the research drive mounted and RDF_REMOTE set in .env?"
+        )
+    return str(matches[0])
+
+
+rule crop_model:
+    input: remote(MODEL_FILE, lambda w: str(REMOTE / f"Total.{w.model}_Monthly.nc"))
+    output: MODEL_FILE
+    shell: "cdo sellonlatbox,{CROP_BOX} {input} {output}"
+
+
+rule crop_omega:
+    input: remote(OMEGA_FILE, lambda w: str(REMOTE / f"omega/omega_Total.{w.model}_Monthly.nc"))
+    output: OMEGA_FILE
+    shell: "cdo sellonlatbox,{CROP_BOX} {input} {output}"
+
+
+rule crop_cloud:
+    input: remote(CLOUD_FILE, remote_cloud_file)
+    output: CLOUD_FILE
+    shell: "cdo sellonlatbox,{CROP_BOX} {input} {output}"
+
+
+rule crop_sst:
+    input: remote(ERA5_SST, lambda w: str(REMOTE / "ERA5/SST/sst_all.nc"))
+    output: ERA5_SST
+    shell: "cdo sellonlatbox,{CROP_BOX} {input} {output}"
+
+
+rule download_rss:
+    output: RSS
+    shell: "curl -o {output}.tmp https://data.remss.com/vapor/monthly_1deg/merged_vapor_1988-2025.nc && mv {output}.tmp {output}"
+
+
+rule crop_rss:
+    input: remote(RSS_CROPPED, lambda w: RSS)  # the cropped file is in git, so this rarely runs
+    output: RSS_CROPPED
+    shell: "{PYTHON} -m swing3.observations crop-rss"
+
+
+rule regrid_observations:
+    input: DOWNLOADED_OBSERVATIONS, MODEL_FILE.format(model="CAM5"), ERA5_SST, RSS_CROPPED
+    output: REGRIDDED
+    shell: "{PYTHON} -m swing3.observations regrid"
+
+
+# 2. Analyses: one result per model, see src/swing3/analyses.py -----------------------
+
+
+def model_inputs(wildcards):
+    model = wildcards.model
+    files = [MODEL_FILE.format(model=model), OMEGA_FILE.format(model=model), ERA5_SST]
+    if has_cloud(model):
+        files.append(CLOUD_FILE.format(model=model))
+    return files
+
+
+rule analysis:
+    input: model_inputs
+    output: RESULT_FILE
+    # Snakemake counts each analysis as one core: most of an analysis's time is hyperparameter
+    # tuning, which uses about one. Its cross-validation uses n_jobs workers (config/swing3.yaml).
+    threads: 1
+    resources:
+        mem_mb=lambda w: 16000 if w.analysis in HEAVY else 8000,
+    script: "scripts/run_analysis.py"
+
+
+# 3. Figures and tables ----------------------------------------------------------------
+# One rule per drawing function in src/swing3/figures/ (python -m swing3.figures --list).
+
+for function, figure in FIGURES_BY_FUNCTION.items():
+
+    rule:
+        name: f"figure_{function}"
+        input: FIGURE_INPUTS
+        output: [relative(f) for f in figure.files]
+        params: function=function
+        shell: "{PYTHON} -m swing3.figures {params.function}"
+
+
+rule tables:
+    input: FIGURE_INPUTS
+    output: TABLES
+    shell: "{PYTHON} -m swing3.tables"

@@ -1,0 +1,19 @@
+{
+  "config": {
+    "n_seeds": 25,
+    "n_folds": 5,
+    "n_optuna_trials": 50,
+    "early_stopping_rounds": 20,
+    "n_estimators": 500,
+    "temporal_cutoff": 2012,
+    "tuning_validation_size": 0.3,
+    "pe_min": 0.0,
+    "pe_max": 100.0,
+    "r2_threshold": 0.95,
+    "test_size": 0.3,
+    "early_stopping_size": 0.2,
+    "n_jobs": 3
+  },
+  "git_commit": "0966037f8cbc24f8017836bb0357c9268ee5c59e",
+  "written": "2026-12-14T12:03:07+00:00"
+}

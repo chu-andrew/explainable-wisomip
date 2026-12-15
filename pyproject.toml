@@ -1,0 +1,46 @@
+[project]
+name = "explainable-wisomip"
+version = "0.1.0"
+description = "Explainable machine learning of precipitation efficiency in the WisoMIP (SWING3) models"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "cartopy>=0.25.0",
+    "cdo>=1.6.1",
+    "dotenv>=0.9.9",
+    "joblib>=1.5.3",
+    "matplotlib>=3.10",
+    "metpy>=1.7.1",
+    "netcdf4>=1.7.4",
+    "numpy>=2.4",
+    "pandas>=3.0",
+    "scikit-learn>=1.8.0",
+    "scipy>=1.17",
+    "shap>=0.51.0",
+    "xarray>=2026.2.0",
+    "optuna>=4.0.0",
+    "xgboost>=3.2.0",
+    "snakemake>=9.19.0",
+    "pyarrow>=21",
+    "pyyaml>=6.0",
+]
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "pillow>=11.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 110
+src = ["src", "workflow/scripts"]

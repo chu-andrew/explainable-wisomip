@@ -1,0 +1,11 @@
+# Local run: snakemake --profile workflow/profiles/local
+cores: all
+# Up to 6 jobs at once (and no more than the number of cores). An analysis spends most of its
+# time tuning hyperparameters on about one core, so 6 at once keeps an 8-core machine busy.
+jobs: 6
+latency-wait: 5
+printshellcmds: true
+# Rerun a job when its output is missing or older than an input, or its code or parameters
+# changed, but not because its list of inputs changed: the crop rules drop the research-drive
+# file from their inputs once the cropped file exists, so the drive is needed only once.
+rerun-triggers: [mtime, params, software-env, code]

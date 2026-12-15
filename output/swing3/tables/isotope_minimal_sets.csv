@@ -1,0 +1,8 @@
+Model,Isotope predictors (forced),R2 isotopes only,R2 best,R2 needed (95%),Predictors added,Added predictors (in order),R2 reached,added thermodynamics,added dynamics,added clouds
+CAM5,"dD_gradient, dexcessp, dDs, dexcesss",0.10963811159133911,0.637026960849762,0.6051756128072738,5,"omega_700, qvsum, q_700, t_700, ts",0.6206861214637758,4,1,0
+CAM6,"dD_gradient, dexcessp, dDs, dexcesss",0.28703764533996584,0.7212742738723754,0.6852105601787566,5,"qvsum, q_700, t_700, omega_700, ts",0.7090223374366761,4,1,0
+ECHAM,"dD_gradient, dexcessp, dDs, dexcesss",0.27414415550231935,0.6305687332153319,0.5990402965545653,5,"low_cloud, omega_700, t_700, wind_925, ts",0.604604284286499,2,2,1
+GISS,"dD_gradient, dexcessp, dDs, dexcesss",0.32523716115951534,0.6399565663337708,0.6079587380170822,5,"t_700, q_700, omega_700, mcao, ivt",0.6134408559799194,3,2,0
+GSM,"dD_gradient, dexcessp, dDs, dexcesss",0.4521924271583557,0.7891426730155946,0.7496855393648149,4,"low_cloud, ts, t_700, sh",0.7640287623405456,3,0,1
+LMDZ,"dD_gradient, dexcessp, dDs, dexcesss",0.2577795906066894,0.6497997822761536,0.6173097931623459,4,"t_700, low_cloud, omega_700, wind_925",0.6227783374786378,1,2,1
+MIROC,"dD_gradient, dexcessp, dDs, dexcesss",0.3325265727043152,0.7169023275375366,0.6810572111606598,8,"omega_700, mcao, low_cloud, ts, qvsum, omega_925, wind_925, t_700",0.6919536757469177,4,3,1

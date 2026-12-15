@@ -1,0 +1,36 @@
+# Settings of a pipeline run. Override any of them on the command line, e.g.
+#   --config models=[CAM6] n_seeds=2 n_optuna_trials=5
+# This file is the only place the settings are set. Each result saves the settings it was made
+# with (output/swing3/<MODEL>/<analysis>.config.json), and the figures and tables read those.
+# Paths are fixed in src/swing3/paths.py.
+
+# Models to analyse. The figures compare all seven, so a run with fewer models makes the
+# analysis results only (a quick check).
+models: [CAM5, CAM6, ECHAM, GISS, GSM, LMDZ, MIROC]
+
+# Repeats of grouped cross-validation, each with a different random split of the months
+n_seeds: 25
+# Folds per repeat, and the share of months each fold holds out for testing
+n_folds: 5
+test_size: 0.3
+# Share of a fold's training months used for early stopping
+early_stopping_size: 0.2
+early_stopping_rounds: 20
+n_estimators: 500
+
+# Hyperparameter tuning (Optuna): trials, and the share of months held out to score them
+n_optuna_trials: 50
+tuning_validation_size: 0.3
+
+# Forward selection: the smallest number of predictors whose R² reaches this share of the best
+r2_threshold: 0.95
+# Out-of-time test: train on years up to and including this one, test on the later years
+temporal_cutoff: 2012
+
+# PE samples outside [pe_min, pe_max] (% per day) are dropped
+pe_min: 0.0
+pe_max: 100.0
+
+# Parallel workers within one analysis's cross-validation (-1 = all cores). Snakemake runs up to
+# 6 analyses at once (workflow/profiles/local); most of their time is tuning, on about one core each.
+n_jobs: 3
